@@ -1,13 +1,50 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import { toast } from 'sonner';
 import { supabase } from '../lib/supabase';
 
+interface UserProfile {
+    full_name: string;
+    currency: string;
+}
+
 export default function Settings() {
     const { user } = useAuth();
-    const [fullName, setFullName] = useState(user?.full_name || '');
-    const [currency, setCurrency] = useState(user?.currency || 'USD');
+    const [profile, setProfile] = useState<UserProfile | null>(null);
+    const [fullName, setFullName] = useState('');
+    const [currency, setCurrency] = useState('USD');
     const [loading, setLoading] = useState(false);
+    const [fetchingProfile, setFetchingProfile] = useState(true);
+
+    useEffect(() => {
+        if (user) {
+            fetchProfile();
+        }
+    }, [user]);
+
+    const fetchProfile = async () => {
+        if (!user) return;
+
+        try {
+            const { data, error } = await supabase
+                .from('profiles')
+                .select('full_name, currency')
+                .eq('id', user.id)
+                .single();
+
+            if (error) throw error;
+
+            if (data) {
+                setProfile(data);
+                setFullName(data.full_name || '');
+                setCurrency(data.currency || 'USD');
+            }
+        } catch (error: any) {
+            toast.error('Failed to load profile');
+        } finally {
+            setFetchingProfile(false);
+        }
+    };
 
     const handleUpdateProfile = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -24,13 +61,41 @@ export default function Settings() {
                 .eq('id', user?.id);
 
             if (error) throw error;
+
+            // Update local state
+            setProfile({ full_name: fullName, currency });
+
             toast.success('Profile updated successfully');
+
+            // Trigger a page reload to update TopBar
+            window.dispatchEvent(new Event('profile-updated'));
         } catch (error: any) {
             toast.error(error.message || 'Failed to update profile');
         } finally {
             setLoading(false);
         }
     };
+
+    if (fetchingProfile) {
+        return (
+            <div className="space-y-6">
+                <div>
+                    <h1 className="text-2xl font-bold text-gray-900">Settings</h1>
+                    <p className="text-gray-600 mt-1">Manage your account preferences</p>
+                </div>
+                <div className="card">
+                    <div className="card-body">
+                        <div className="animate-pulse space-y-4">
+                            <div className="h-4 bg-gray-200 rounded w-1/4"></div>
+                            <div className="h-10 bg-gray-200 rounded"></div>
+                            <div className="h-4 bg-gray-200 rounded w-1/4"></div>
+                            <div className="h-10 bg-gray-200 rounded"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div className="space-y-6">
@@ -71,6 +136,7 @@ export default function Settings() {
                                 onChange={(e) => setFullName(e.target.value)}
                                 className="input"
                                 placeholder="John Doe"
+                                required
                             />
                         </div>
 
